@@ -92,6 +92,25 @@ def _embodiment_attributes(embodiment, state: str):
     return embodiment.attributes
 
 
+def _recorded_embodiments(dataset: Dataset):
+    """Return the ``(name, embodiment)`` pairs that some episode recorded.
+
+    The equipment may declare an embodiment that was never recorded (e.g. an
+    unused lifter). The dataset has no data for it, so it is not exported.
+    """
+    recorded = {
+        attribute["embodiment"].name
+        for episode in dataset.meta.episodes
+        for type_ in ("obs", "action")
+        for attribute in dataset.get_embodiment_attributes(type_, episode)
+    }
+    return [
+        (name, embodiment)
+        for name, embodiment in dataset.meta.equipment.embodiments.items()
+        if name in recorded
+    ]
+
+
 def _collect_keys_and_joint_names(dataset: Dataset, state: str):
     if state not in STATE_REPRESENTATIONS:
         raise ValueError(
@@ -100,7 +119,7 @@ def _collect_keys_and_joint_names(dataset: Dataset, state: str):
         )
     keys = []
     joint_names = []
-    for name, embodiment in dataset.meta.equipment.embodiments.items():
+    for name, embodiment in _recorded_embodiments(dataset):
         components = embodiment.components if embodiment.components else (None,)
         attributes = _embodiment_attributes(embodiment, state)
         for component in components:
@@ -734,7 +753,7 @@ def _collect_modality_ranges(dataset: Dataset, state: str):
     """
     ranges = {}
     offset = 0
-    for name, embodiment in dataset.meta.equipment.embodiments.items():
+    for name, embodiment in _recorded_embodiments(dataset):
         # naive singular: "arms" -> "arm"; embodiment set is closed (see metadata.py)
         base = name.removesuffix("s")
         components = embodiment.components if embodiment.components else (None,)
