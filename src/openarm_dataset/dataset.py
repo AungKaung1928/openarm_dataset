@@ -114,6 +114,16 @@ def _renormalize_orientation(df: pd.DataFrame, attribute: str) -> pd.DataFrame:
     return df
 
 
+def _sampling_rate(index: pd.Index) -> float:
+    """Return the mean sampling rate in Hz of a timestamp index."""
+    duration = index[-1] - index[0]
+    if isinstance(duration, pd.Timedelta):
+        duration = duration.total_seconds()
+    if duration <= 0:
+        raise ValueError("timestamps must increase to measure the sampling rate")
+    return (len(index) - 1) / duration
+
+
 def _validate_cutoff(cutoff: float | None) -> None:
     """Raise ValueError if the given smoothing cutoff is negative."""
     if cutoff is not None and cutoff < 0:
@@ -692,13 +702,17 @@ class Dataset:
         self,
         df: pd.DataFrame,
         cutoff: float = 1.0,
-        fps: float = 250.0,
+        fps: float | None = None,
     ) -> pd.DataFrame:
         if df.empty or cutoff is None:
             return df
         if len(df) <= 15:
             return df
 
+        # Streams are not all recorded at the same rate (action can be much
+        # slower than obs), so measure it instead of assuming one.
+        if fps is None:
+            fps = _sampling_rate(df.index)
         nyquist = fps * 0.5
         if cutoff >= nyquist:
             raise ValueError(

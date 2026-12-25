@@ -45,7 +45,27 @@ def test_cutoff_is_applied_as_given(dataset, cutoff):
     assert _sine_gain(dataset, cutoff, cutoff) == pytest.approx(0.5, abs=0.01)
 
 
+@pytest.mark.parametrize("fps", [30.0, 250.0])
+@pytest.mark.parametrize("use_unixtime", [True, False])
+def test_cutoff_follows_the_stream_sampling_rate(dataset, fps, use_unixtime):
+    # The fixtures record obs at 250 Hz and action at about 30 Hz. The cutoff
+    # is in Hz, so it must not depend on the rate of the stream it filters.
+    t = np.arange(0, 40, 1 / fps)
+    index = t if use_unixtime else pd.to_datetime(t, unit="s")
+    df = pd.DataFrame({"q": np.sin(2 * np.pi * 1.0 * t)}, index=index)
+    filtered = dataset._apply_smoothing(df, cutoff=1.0)["q"].to_numpy()
+    edge = len(t) // 5
+    gain = float(np.sqrt(2) * filtered[edge:-edge].std())
+    assert gain == pytest.approx(0.5, abs=0.01)
+
+
 def test_cutoff_at_or_above_nyquist_is_rejected(dataset):
     df = pd.DataFrame({"q": np.zeros(100)})
     with pytest.raises(ValueError, match="Nyquist"):
         dataset._apply_smoothing(df, cutoff=FPS / 2, fps=FPS)
+
+
+def test_timestamps_that_do_not_increase_are_rejected(dataset):
+    df = pd.DataFrame({"q": np.zeros(100)}, index=np.zeros(100))
+    with pytest.raises(ValueError, match="timestamps"):
+        dataset._apply_smoothing(df, cutoff=1.0)
